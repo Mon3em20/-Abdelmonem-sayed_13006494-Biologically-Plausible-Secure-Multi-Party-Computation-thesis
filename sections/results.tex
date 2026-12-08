@@ -3,7 +3,7 @@
 This chapter reports all results available on 24 November 2026. Results are grouped by experimental track. Five-seed plaintext aggregates and single secure runs are always labelled as such and are never treated as statistically equivalent. Quantities that were measured or printed by a program are kept distinct from quantities derived from them, and derived values are labelled as such. Unless stated otherwise, accuracies are percentages of correctly classified examples, losses are mean cross-entropy values, and $\pm$ denotes the sample standard deviation over seeds.
 
 \section{Overview of the Four Experimental Tracks}\label{sec:res-overview}
-Table~\ref{tab:res-overview} summarises the evidence for the four tracks. It is an overview, not a controlled four-way comparison: the plaintext columns aggregate five seeds with validation-selected checkpoints, the Secure BP column is a single run evaluated at the final epoch, and the Secure FF column is a single run (seed 42) evaluated at a validation-selected checkpoint. The time and communication entries of the plaintext and secure columns have different measurement boundaries and must not be divided into speed-up or overhead factors.
+Table~\ref{tab:res-overview} summarises the evidence for the four tracks. It is an overview, not a controlled four-way comparison: the plaintext columns aggregate five seeds with validation-selected checkpoints, the Secure BP column is a single run evaluated at the final epoch, and the Secure FF column is a single run (seed 42) evaluated at a validation-selected checkpoint. The time and communication entries of the plaintext and secure columns have different measurement boundaries and must not be divided into speed-up or overhead factors. The comparisons themselves follow the individual results: Plain FF against Secure FF in Section~\ref{sec:res-ff-compare}, and all four tracks in Section~\ref{sec:res-four}.
 
 \begin{table}[htbp]
 \centering
@@ -345,8 +345,39 @@ Verifier correction & The original verifier reported a false failure of the prot
 \end{table}
 
 \FloatBarrier
-\subsection{Seed-42 Reference Comparison with Plain FF}\label{sec:res-sff-plain}
-Table~\ref{tab:res-sff-plain} sets the Secure FF run beside the recorded Plain FF run for the same seed. The two runs share the dataset records, the split, the initial parameters, the architecture, the loss, the learning rate, the batch schedule and the checkpoint rule (the verified split and the checkpoint rule are documented in Section~\ref{sec:impl-sff}). They differ in arithmetic (float32 against fixed point with probabilistic truncation and approximate nonlinear functions) and in the negative labels, which come from different random generators, so identical trajectories are not expected. The plaintext values are rounded to six decimals for display; Plain FF validation counts are available for layer~2 only.
+\section{Plain FF versus Secure FF}\label{sec:res-ff-compare}
+This section asks what changes when the Forward-Forward algorithm moves from ordinary plaintext execution to secure \ac{mpc} execution. Plain FF is the reference: the Secure \ac{ff} program (Section~\ref{sec:impl-sff}) implements the same learning procedure under the three-party Rep3 Ring configuration of Section~\ref{sec:method-protocol}. All values below are for seed~42 and come from single runs; the five-seed Plain FF aggregate of Section~\ref{sec:res-plain} is used only as context.
+
+\subsection{What the Two Runs Share and Where They Differ}\label{sec:res-ff-shared}
+The two runs were constructed to share the following, and the program header, the configuration file and the verification records are consistent with this: the MNIST records and the 5{,}000/1{,}000/1{,}000 split (checked by an independent verifier against the dataset and against the Secure BP bundle); the architecture 784--128--128 with 116{,}992 parameters; the initial parameters, which both programs take from the same seeded constructor of the Plain FF model; the goodness definition and threshold $\theta=2.0$; the softplus local loss; per-layer \ac{sgd} with learning rate $0.01$; the batch schedule of 39 batches of 128 and one of 8; five epochs per layer with greedy layer-wise training; the ten-candidate all-layer inference; and the rule that selects the layer-2 epoch with the strictly best validation count. A plaintext FP64 reference of the Plain FF run for seed~42 agrees with the recorded Plain FF run (maximum absolute loss deviation $2.8\times10^{-8}$, identical selected epoch and counts).
+
+Two differences are deliberate consequences of the execution mode. \emph{Arithmetic:} Plain FF computes in float32, whereas Secure FF uses MP-SPDZ fixed-point numbers \texttt{sfix(16,31)} with probabilistic truncation, and it evaluates the exponential, logarithm, square root and division in the softplus, the sigmoid and the L2 normalisation by secure approximations. \emph{Negative labels:} Plain FF draws the incorrect label of each example from a seeded local generator, whereas Secure FF generates it inside \ac{mpc} from secret random bits by rejection sampling. The two runs therefore did \emph{not} use the same negative labels. Both differences can change the training trajectory, and their individual effects have not been isolated.
+
+\FloatBarrier
+\subsection{Accuracy}\label{sec:res-ff-acc}
+Table~\ref{tab:res-ff-acc} gives the selected-checkpoint accuracies of the two runs. Both runs selected layer-2 epoch~1 by the validation rule. The Secure FF validation accuracy of the selected checkpoint is 1.2 percentage points lower than that of Plain FF (60.8\% against 62.0\%), and its test accuracy is 1.8 percentage points lower (60.9\% against 62.7\%), which corresponds to 18 fewer correct test predictions out of 1{,}000. These are single-seed observations; they are not a statistical conclusion, and a difference of this size has not been placed against any estimate of run-to-run variation (the Plain FF five-seed standard deviation of 3.18 percentage points concerns variation across seeds, not between a plaintext and a secure run of the same seed).
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric (seed 42, selected checkpoint) & Plain FF & Secure FF & Secure $-$ Plain \\
+\midrule
+Selected checkpoint & layer 2, epoch 1 & layer 2, epoch 1 & -- \\
+Validation correct & 620 / 1{,}000 & 608 / 1{,}000 & $-12$ \\
+Validation accuracy (\%) & 62.0 & 60.8 & $-1.2$ pp \\
+Test correct & 627 / 1{,}000 & 609 / 1{,}000 & $-18$ \\
+Test accuracy (\%) & 62.7 & 60.9 & $-1.8$ pp \\
+\bottomrule
+\end{tabular}
+\caption{Selected-checkpoint accuracy of the Plain FF and Secure FF runs for seed 42 (single runs). pp: percentage points.}
+\label{tab:res-ff-acc}
+\end{table}
+
+\FloatBarrier
+\subsection{Local Loss}\label{sec:res-ff-loss}
+Table~\ref{tab:res-sff-plain} compares the per-sample local losses of the two runs at every layer-epoch, together with the validation counts of the layer-2 epochs. The secure per-sample values are derived from the printed weighted losses as weighted loss $\times\,8/5{,}000$ (Table~\ref{tab:res-sff-loss}); the plaintext values are rounded to six decimals for display, and Plain FF validation counts are available for layer~2 only.
 
 \begin{table}[htbp]
 \centering
@@ -366,49 +397,175 @@ Layer & Epoch & Plain loss & Secure loss & Secure $-$ Plain & Plain val. & Secur
 2 & 3 & 1.404595 & 1.404607 & $+1.3\times10^{-5}$ & 599 & 580 \\
 2 & 4 & 1.394085 & 1.393929 & $-1.6\times10^{-4}$ & 599 & 580 \\
 2 & 5 & 1.393278 & 1.393222 & $-5.6\times10^{-5}$ & 599 & 581 \\
-\midrule
-\multicolumn{2}{@{}l}{Selected epoch} & \multicolumn{2}{c}{layer 2, epoch 1 (both)} & & 620 & 608 \\
-\multicolumn{2}{@{}l}{Test correct} & & & & 627 (62.7\%) & 609 (60.9\%) \\
 \bottomrule
 \end{tabular}
-\caption{Descriptive single-seed comparison of the recorded Plain FF run and the Secure FF run (seed 42). Losses are per-sample local losses; the secure values are derived from the printed weighted losses (Table~\ref{tab:res-sff-loss}). ``val.'': number of correct validation predictions out of 1{,}000, after the given layer-2 epoch.}
+\caption{Per-sample local loss of the Plain FF and Secure FF runs (seed 42) and validation counts of the layer-2 epochs. Secure losses are derived from the printed weighted losses (Table~\ref{tab:res-sff-loss}). ``val.'': number of correct validation predictions out of 1{,}000 after the given layer-2 epoch.}
 \label{tab:res-sff-plain}
 \end{table}
 
-The per-sample local losses of the two runs agree within $7.7\times10^{-4}$ at every layer-epoch, and the signs of the differences are mixed (positive for layer~1, mostly negative for layer~2). The validation counts of the secure run are lower than the plaintext counts by 10 to 19 examples in every layer-2 epoch, and its test count is lower by 18 examples (60.9\% against 62.7\%). The reported evidence does not show which factor accounts for this difference. Candidate factors include the different negative labels, fixed-point and probabilistic-truncation effects, the approximations of the exponential, logarithm, square root and division, and the rounding of the update constant; none of these was isolated, and the difference between two single runs may also partly reflect run-to-run variation, which the evidence does not quantify. The difference is therefore not attributed to secure computation, to fixed-point arithmetic or to any other single cause.
+The largest absolute difference between the two loss series is $7.7\times10^{-4}$ (layer~1, epoch~3), a relative difference of at most about 0.06\%, and the signs of the differences are mixed: positive for all five layer-1 epochs, and mostly negative for layer~2. This is evidence that the secure program reproduces the measured local objective closely in this run. It does not show that the learned parameters or the individual predictions are identical, because the secure run opens only aggregates. The validation counts of the secure run are lower than the plaintext counts by 10 to 19 examples in every layer-2 epoch, so the accuracy difference of Table~\ref{tab:res-ff-acc} is not accompanied by a comparable loss difference. The local \ac{ff} losses are losses of layer-wise goodness objectives; they must not be compared with the cross-entropy losses of the \ac{bp} tracks.
 
 \FloatBarrier
-\subsection{Preliminary Comparison of Secure BP and Secure FF}\label{sec:res-sbp-sff}
-Table~\ref{tab:res-sbp-sff} places the measured values of the two full-size secure runs side by side. This is a presentation of raw measurements from two single runs, not a controlled comparison, and no ratio, speed-up or efficiency factor is computed from them. Section~\ref{sec:method-sff} lists the differences that prevent a controlled reading: the compiler flags, the timing boundaries, the memory scopes, the architectures and parameter counts, the workloads and the checkpoint policies.
+\subsection{Runtime and MPC Cost}\label{sec:res-ff-cost}
+Table~\ref{tab:res-ff-cost} lists what exists on each side. The plaintext benchmark has no \ac{mpc} communication, round or party-memory measurements, and its memory was not measured. The Secure FF values are those of Section~\ref{sec:res-sff-cost}: an MP-SPDZ time of 253.451\,s that includes preprocessing and excludes compilation, an external wall time of 254.07\,s around the run script, a separate compilation time of 18.76\,s, 4{,}501\,MB sent by party~0 and 14{,}748.1\,MB sent by all parties together, 1{,}799{,}138 party-0 runtime rounds (a measured count, not the compiler's estimate) and a maximum party peak memory of 240.3\,MB. The plaintext training-loop time of 3.118\,s is the mean over 15 timing observations of the five-seed benchmark. It is listed as a reference only: its measurement boundary (the training loop in PyTorch) differs from that of the secure time, the plaintext hardware is not recorded, and the secure run executed three party processes on one host. No overhead factor is computed.
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedleft\arraybackslash}p{2.5cm}>{\raggedleft\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedleft\arraybackslash}p{2.6cm}>{\raggedleft\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
 \toprule
-Quantity & Secure BP & Secure FF & Scope note \\
+Measurement & Plain FF & Secure FF & Scope \\
 \midrule
-MP-SPDZ time (s) & 933.263 & 253.451 & Party 0; includes preprocessing; excludes compilation \\
-External wall time (s) & 948.40 & 254.07 & BP: compilation and execution; FF: execution only \\
-Compilation time (s) & not separate & 18.76 & BP: included in external time \\
-Party-0 data sent (MB) & 1{,}497.67 & 4{,}501 & One party \\
-Global data sent (MB) & 5{,}224.49 & 14{,}748.1 & Sum over three parties \\
-Party-0 runtime rounds & $\approx$8{,}928{,}348 & 1{,}799{,}138 & Printed by party 0 \\
-Peak memory (MB) & 750.2 & 240.3 & BP: timed process tree (768{,}248\,KB); FF: maximum party process \\
-Selected checkpoint & epoch 5 (final) & layer-2 epoch 1 & Different policies \\
-Validation accuracy (\%) & 76.7 & 60.8 & BP: final model; FF: selected checkpoint \\
-Test accuracy (\%) & 77.2 & 60.9 & Single run each \\
-Parameters & 118{,}282 & 116{,}992 & Different architectures \\
-Updates; presentations & 200; 25{,}000 & 400; 100{,}000 & Different workloads \\
-Compiler flags & \texttt{-l -M -E ring} & \texttt{-M -E ring} & \texttt{-l}: flow optimisation \\
+Time (s) & 3.118 & 253.451 & Plain: training loop, mean of 15 observations; Secure: MP-SPDZ time, includes preprocessing, excludes compilation \\
+External run wall time (s) & not applicable & 254.07 & Around \texttt{ring.sh} only \\
+Compilation wall time (s) & not applicable & 18.76 & Separate command \\
+Party-0 data sent (MB) & not applicable & 4{,}501 & One party \\
+Global data sent (MB) & not applicable & 14{,}748.1 & Sum over three parties \\
+Party-0 runtime rounds & not applicable & 1{,}799{,}138 & Printed by party 0 \\
+Peak memory (MB) & not measured & 240.3 & Maximum of the three party processes \\
 \bottomrule
 \end{tabular}
-\caption{Raw measurements of the two full-size secure runs (seed 42, single runs, three parties on one host). Peak memory of Secure BP is 768{,}248\,KB expressed in MB (1\,MB = 1{,}024\,KB). The columns are not a controlled comparison.}
-\label{tab:res-sbp-sff}
+\caption{Cost measurements of the Plain FF and Secure FF runs. ``Not applicable'': the quantity does not exist for plaintext execution; ``not measured'': no measurement exists. The time rows have different boundaries and are not a speed-up comparison.}
+\label{tab:res-ff-cost}
 \end{table}
 
-Three observations can be read from the table without further assumptions. First, both programs completed the full-size three-party execution, and the Secure FF run recorded a lower MP-SPDZ time, a lower number of party-0 runtime rounds and a lower peak memory figure than the Secure BP run. Second, the Secure FF run recorded a higher communication volume than the Secure BP run (14{,}748.1\,MB against 5{,}224.49\,MB of global communication, and 4{,}501\,MB against 1{,}497.67\,MB for party~0). Third, the Secure FF test accuracy (60.9\%) is lower than that of Secure BP (77.2\%), as the plaintext accuracies of the two algorithms are in the five-seed benchmark. The differences in time, rounds and memory cannot be attributed to the learning rule, because of the confounds listed above; in particular, the time and memory figures have different scopes, and the two programs were compiled with different flags. The accuracy difference cannot be read as a measure of privacy-induced degradation, because the two algorithms already differ in their plaintext accuracy.
+\FloatBarrier
+\subsection{Interpretation}\label{sec:res-ff-interp}
+The Secure FF program was implemented and executed under the specified \ac{mpc} configuration, its recorded artifacts passed the verification checks, and its local losses follow the Plain FF reference for seed~42 to within $7.7\times10^{-4}$. It reached 60.9\% test accuracy against 62.7\% for Plain FF. The reason for this difference is not isolated. Fixed-point arithmetic, probabilistic truncation, the nonlinear approximations, the different negative labels and ordinary run-to-run variability are potential factors, not established causes, and the evidence does not rank them; in particular, the difference cannot be attributed to \ac{mpc} as such. What the comparison demonstrates is feasibility of a Forward-Forward-style procedure under three-party \ac{mpc} with modest deviation from its plaintext counterpart for this seed; it does not demonstrate superiority or efficiency.
+
+\FloatBarrier
+\section{Comprehensive Comparison of the Four Experimental Tracks}\label{sec:res-four}
+This section sets the four tracks, Plain BP, Secure BP, Plain FF and Secure FF, side by side. Table~\ref{tab:res-overview} gave a summary of the evidence; the tables below organise the same evidence by category and state the evidence basis of every figure: five-seed plaintext aggregates, seed-42 single runs, and one secure run per algorithm. The comparison is descriptive. The tracks differ in several respects at once (Section~\ref{sec:res-four-conf}), so no effect is attributed to a single factor.
+
+\subsection{Learning Algorithms and Configurations}\label{sec:res-four-config}
+Table~\ref{tab:res-four-config} lists what each track computes. Backpropagation (\ac{bp}) trains the whole network end to end with one global cross-entropy objective; the secure \ac{bp} program evaluates the same computation on secret-shared data. Forward-Forward (\ac{ff}) trains each layer greedily with its own local goodness objective, from positive and negative examples, and has no backward pass through the network. The \ac{bp} and \ac{ff} tracks therefore differ in objective, in architecture (\ac{ff} has no output layer; its prediction is the label with the highest accumulated goodness over ten candidate passes), in learning rate, in the number of optimizer updates (200 against 400) and in the number of example presentations (25{,}000 against 100{,}000). The configurations are documented, not equalised, and the comparison between \ac{bp} and \ac{ff} is not a pure comparison of learning rules.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.7cm}@{}}
+\toprule
+Item & Plain BP & Secure BP & Plain FF & Secure FF \\
+\midrule
+Algorithm & \ac{bp} & \ac{bp} & \ac{ff} & \ac{ff} \\
+Execution & PyTorch, CPU, float32 & MP-SPDZ, \texttt{sfix(16,31)}, Rep3 Ring, 3 parties & PyTorch, CPU, float32 & MP-SPDZ, \texttt{sfix(16,31)}, Rep3 Ring, 3 parties \\
+Architecture & 784--128--128--10 & 784--128--128--10 & 784--128--128 & 784--128--128 \\
+Parameters & 118{,}282 & 118{,}282 & 116{,}992 & 116{,}992 \\
+Training procedure & End-to-end \ac{bp} & End-to-end secure \ac{bp} & Greedy layer-wise \ac{ff} & Greedy layer-wise secure \ac{ff} \\
+Learning rate & 0.05 & 0.05 & 0.01 & 0.01 \\
+Optimizer updates & 200 & 200 & 400 & 400 \\
+Example presentations & 25{,}000 & 25{,}000 & 100{,}000 & 100{,}000 \\
+Evaluated checkpoint & Best validation epoch (epoch 5 for seed 42) & Epoch 5 & Best validation layer-2 epoch (epoch 1 for seed 42) & Layer-2 epoch 1 (validation-selected) \\
+Seed coverage & 5 seeds (42--46) & Seed 42, one run & 5 seeds (42--46) & Seed 42, one run \\
+\bottomrule
+\end{tabular}
+\caption{Configurations of the four experimental tracks (MNIST, 5{,}000/1{,}000/1{,}000 split).}
+\label{tab:res-four-config}
+\end{table}
+
+\FloatBarrier
+\subsection{Accuracy}\label{sec:res-four-acc}
+Accuracy is reported in two tables with different evidence bases, which must not be mixed. Table~\ref{tab:res-four-acc5} gives the five-seed plaintext benchmark. Table~\ref{tab:res-four-acc42} gives the individual seed-42 results of all four tracks, which show the paired plaintext and secure observation of each algorithm.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Metric (plaintext, seeds 42--46) & Plain BP & Plain FF \\
+\midrule
+Test accuracy, mean (\%) & 75.96 & 59.76 \\
+Test accuracy, sample standard deviation (pp) & 2.89 & 3.18 \\
+Test accuracy, min--max (\%) & 71.7--78.4 & 55.5--62.9 \\
+Validation accuracy of the selected checkpoint, mean (\%) & 76.64 & 61.64 \\
+\bottomrule
+\end{tabular}
+\caption{Five-seed plaintext benchmark (PT-BENCH-v1), repeated from Table~\ref{tab:res-plain} for the comparison. pp: percentage points; $\pm$ is the sample standard deviation over five seeds.}
+\label{tab:res-four-acc5}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Track (seed 42, single run) & Checkpoint & Validation (\%) & Test (\%) & Test correct \\
+\midrule
+Plain BP & epoch 5 & 76.6 & 77.2 & 772 / 1{,}000 \\
+Secure BP & epoch 5 & 76.7 & 77.2 & 772 / 1{,}000 \\
+Plain FF & layer 2, epoch 1 & 62.0 & 62.7 & 627 / 1{,}000 \\
+Secure FF & layer 2, epoch 1 & 60.8 & 60.9 & 609 / 1{,}000 \\
+\bottomrule
+\end{tabular}
+\caption{Seed-42 selected-checkpoint accuracy of the four tracks. Each row is one run. The Secure BP model is the final (epoch-5) model; epoch 5 is also the validation-selected checkpoint of Plain BP for seed 42.}
+\label{tab:res-four-acc42}
+\end{table}
+
+Five observations can be read from the tables. First, in the current benchmark configuration \ac{bp} reaches a higher accuracy than \ac{ff}: 75.96\% against 59.76\% mean test accuracy over five seeds, and 77.2\% against 62.7\% for seed~42. Second, this gap is already present between the two plaintext tracks, so it is not an effect of \ac{mpc}. Third, for \ac{bp} the secure run matches the plaintext run for the same seed in its test count (772 in both) and differs by one validation example. Fourth, for \ac{ff} the secure run is slightly lower than the plaintext run (60.9\% against 62.7\% test; Section~\ref{sec:res-ff-acc}), and the cause is not explained. Fifth, the Secure BP and Secure FF accuracies are one run each and carry no variance estimate.
+
+Four kinds of effect are mixed in these numbers: the effect of the learning algorithm, the effect of secure computation, the effect of the training configuration (learning rate, updates, architecture, checkpoint rule), and random variation. The paired plaintext--secure rows come closest to isolating the second effect, but only for one seed and only up to the differences in the arithmetic and, for \ac{ff}, in the negative labels. The \ac{bp}--\ac{ff} rows combine the first and the third effect. The experiments do not isolate all four effects.
+
+\FloatBarrier
+\subsection{Runtime, Communication and Memory}\label{sec:res-four-cost}
+Table~\ref{tab:res-four-cost} gives the cost measurements of the four tracks. The plaintext tracks have no \ac{mpc} communication or round counts, and their memory was not measured.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedleft\arraybackslash}p{2.1cm}>{\raggedleft\arraybackslash}p{2.7cm}>{\raggedleft\arraybackslash}p{2.1cm}>{\raggedleft\arraybackslash}p{2.7cm}@{}}
+\toprule
+Measurement & Plain BP & Secure BP & Plain FF & Secure FF \\
+\midrule
+Time (s) & 1.467 & 933.263 & 3.118 & 253.451 \\
+External wall time (s) & n/a & 948.40 (with compilation) & n/a & 254.07 (execution only) \\
+Compilation time (s) & n/a & not separate & n/a & 18.76 \\
+Party-0 data sent (MB) & n/a & 1{,}497.67 & n/a & 4{,}501 \\
+Global data sent (MB) & n/a & 5{,}224.49 & n/a & 14{,}748.1 \\
+Party-0 runtime rounds & n/a & $\approx$8{,}928{,}348 & n/a & 1{,}799{,}138 \\
+Peak memory & not measured & 768{,}248\,KB (750.2\,MB), process tree & not measured & 240.3\,MB, maximum party process \\
+Compiler flags & n/a & \texttt{-l -M -E ring} & n/a & \texttt{-M -E ring} \\
+\bottomrule
+\end{tabular}
+\caption{Cost measurements of the four tracks. Time: plaintext, mean training-loop time over 15 observations; secure, MP-SPDZ time of one run (party 0, includes preprocessing, excludes compilation). n/a: not applicable to plaintext execution. All secure values are single runs with three parties on one host. The columns are raw measurements and are not a controlled comparison.}
+\label{tab:res-four-cost}
+\end{table}
+
+\paragraph{Runtime.} The plaintext times are means of 15 timing observations of the training loop (1.467\,s and 3.118\,s). The secure times are single MP-SPDZ runs, include preprocessing and exclude compilation (933.263\,s and 253.451\,s). The external wall times have different boundaries: that of Secure BP encloses compilation and execution, that of Secure FF only execution, with compilation timed separately. The secure runs were executed on one host, and the plaintext hardware is not recorded, so no cross-environment runtime ratio is computed. The Secure FF run recorded a lower MP-SPDZ time than the Secure BP run, but this is not evidence that Secure FF is faster.
+
+\paragraph{Communication and rounds.} The Secure FF run recorded a greater communication volume than the Secure BP run (14{,}748.1\,MB against 5{,}224.49\,MB globally, 4{,}501\,MB against 1{,}497.67\,MB for party~0) and fewer party-0 runtime rounds (1{,}799{,}138 against about 8{,}928{,}348). The global volume is the sum over the three parties as printed by the run, not three times the party-0 value, and the runtime rounds are counts measured at run time, not the compiler's round estimate. These are raw measurements of two single runs. The compiler flags and the program formulations differ, and the evidence does not attribute either difference to the learning rule.
+
+\paragraph{Memory.} The Secure BP value is the maximum resident set size of the timed process tree, which includes compilation; the Secure FF value is the maximum of the peak resident set sizes of the three party processes, with compilation excluded. The two scopes are not equivalent, and the Secure FF run is therefore not shown to be more memory-efficient.
+
+\FloatBarrier
+\subsection{Confounds and Limitations of the Comparison}\label{sec:res-four-conf}
+The following differences prevent a controlled reading of Tables~\ref{tab:res-four-acc42} and~\ref{tab:res-four-cost}.
+\begin{itemize}
+  \item \emph{Compiler flags.} Secure BP was compiled with \texttt{-l -M -E ring} and Secure FF with \texttt{-M -E ring}. The \texttt{-l} option activates MP-SPDZ's flow optimisation, and its effect on either program was not isolated.
+  \item \emph{Timing scope.} The external wall time of Secure BP includes compilation and execution; that of Secure FF excludes its separately measured compilation.
+  \item \emph{Memory scope.} Process-tree maximum for Secure BP; maximum over the three party processes for Secure FF.
+  \item \emph{Training workload.} \ac{bp}: 200 updates and 25{,}000 example presentations; \ac{ff}: 400 updates and 100{,}000 presentations, plus ten candidate passes per example at inference.
+  \item \emph{Architecture.} 784--128--128--10 (118{,}282 parameters) against 784--128--128 (116{,}992 parameters).
+  \item \emph{Checkpoint selection.} Secure BP evaluates epoch~5; Secure FF the validation-selected layer-2 epoch~1.
+  \item \emph{Statistical coverage.} One secure run per algorithm, no repeated secure seeds and no variance estimate of the secure runtime.
+  \item \emph{Deployment.} All three parties ran on one host; no \ac{lan} or \ac{wan} emulation was performed, so the figures are not distributed-deployment latencies.
+\end{itemize}
+
+\subsection{Synthesis}\label{sec:res-four-synth}
+In the measured configurations, \ac{bp} currently achieves the greater model utility. Both secure algorithms completed full-size three-party executions on the same data split and protocol. Secure BP closely matches its Plain BP reference for seed~42 (losses within $4.42\times10^{-4}$, identical test count). Secure FF has close local-loss agreement with Plain FF (within $7.7\times10^{-4}$) and a modest accuracy difference that remains unexplained. Secure FF recorded a lower raw execution time and fewer runtime rounds than Secure BP, and a higher global communication volume. Because of the confounds above, these cost differences cannot be attributed to the learning rule, and no conclusion that one algorithm is universally superior, or that Secure FF reduces \ac{mpc} overhead, follows from them. The central hypothesis of the thesis remains under investigation.
 
 \FloatBarrier
 \section{What These Results Do Not Show}\label{sec:res-notshow}
-The results do not answer research questions 1--3 conclusively. They show that plaintext \ac{bp} outperforms plaintext \ac{ff} in test accuracy in this benchmark configuration; that a bounded secure \ac{bp} run executes end to end and agrees closely with an FP64 reference; that a full-size secure \ac{bp} run on the plaintext configuration completes on one host and agrees closely with the matching plaintext run for one seed; and that a Secure \ac{ff} prototype completes a full-size three-party run on the same split and protocol, with recorded artifacts that passed the verification checks, and with local losses that stay within $7.7\times10^{-4}$ of the plaintext run for the same seed. They do not provide a controlled Secure BP versus Secure FF comparison, because both runs are single seeds with different compiler flags, measurement scopes, workloads and checkpoint policies; they provide no variance estimate for either secure method; no per-operation profile of either method exists, so the cost drivers are unknown; and no \ac{mpc}-aware modification has been evaluated. They also do not establish biological validity of the \ac{ff} implementation.
+The results do not answer research questions 1--3 conclusively. They show that plaintext \ac{bp} outperforms plaintext \ac{ff} in test accuracy in this benchmark configuration; that a bounded secure \ac{bp} run executes end to end and agrees closely with an FP64 reference; that a full-size secure \ac{bp} run on the plaintext configuration completes on one host and agrees closely with the matching plaintext run for one seed; and that a Secure \ac{ff} prototype completes a full-size three-party run on the same split and protocol, with recorded artifacts that passed the verification checks, and with local losses that stay within $7.7\times10^{-4}$ of the plaintext run for the same seed.
+
+They do not establish:
+\begin{itemize}
+  \item a definitive controlled Secure BP versus Secure FF comparison, because both runs are single seeds with different compiler flags, measurement scopes, architectures, workloads and checkpoint policies (Section~\ref{sec:res-four-conf});
+  \item a statistically reliable comparison of the secure accuracies, because no repeated secure seeds and no variance estimate exist for either secure method;
+  \item the cause of the accuracy difference between Secure FF and Plain FF, which may stem from fixed-point arithmetic, truncation, nonlinear approximations, the different negative labels or run-to-run variation;
+  \item the dominant \ac{mpc} operations responsible for the observed cost, since only phase-level party-0 timer deltas exist and no per-operation profile of either method has been made;
+  \item the effectiveness of an \ac{mpc}-aware modification of \ac{ff}, because none has been implemented or evaluated; or
+  \item the central research hypothesis, which remains neither established nor refuted.
+\end{itemize}
+Further open limitations remain: the computation-domain (truncation) message printed by the secure runs is unresolved (Section~\ref{sec:disc-trunc}); runtime and communication are for three party processes on one host without network emulation; the plaintext hardware is not recorded; and the \ac{ff} implementation is a Forward-Forward-style local learning procedure for which no biological validity is claimed.
